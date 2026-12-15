@@ -9,7 +9,7 @@ function today() {
 }
 
 export default function BookingInvoicesPage() {
-  const [property, setProperty] = useState<"marina" | "sun">("marina");
+  const [property, setProperty] = useState<"marina" | "sun" | "">("");
   const [bookingNumber, setBookingNumber] = useState("");
   const [guestName, setGuestName] = useState("");
   const [checkIn, setCheckIn] = useState("");
@@ -22,11 +22,13 @@ export default function BookingInvoicesPage() {
   const [reading, setReading] = useState(false);
   async function readScreenshot(file: File) {
     if (reading) return;
-    setReading(true); setPreview(null); setError(""); setBookingNumber(""); setGuestName(""); setCheckIn(""); setCheckOut(""); setTotal(""); setPaymentMethod(""); setPaymentDate(today());
+    setReading(true); setProperty(""); setPreview(null); setError(""); setBookingNumber(""); setGuestName(""); setCheckIn(""); setCheckOut(""); setTotal(""); setPaymentMethod(""); setPaymentDate(today());
     try {
       const { readBookingScreenshot } = await import("@/lib/booking/readScreenshot");
       const result = await readBookingScreenshot(file);
-      setProperty(result.property); setBookingNumber(result.bookingNumber); setGuestName(result.guestName); setCheckIn(result.checkIn); setCheckOut(result.checkOut); setTotal(result.total); 
+      setProperty(result.property); setBookingNumber(result.bookingNumber); setGuestName(result.guestName); setCheckIn(result.checkIn); setCheckOut(result.checkOut); setTotal(result.total);
+      const missing = Object.entries(result).filter(([, value]) => !value).map(([key]) => key);
+      if (missing.length) setError("Could not read: " + missing.join(", ") + ". Please review and complete."); 
     } catch (e) { setError(e instanceof Error ? e.message : "Screenshot recognition failed."); }
     finally { setReading(false); }
   }
@@ -44,6 +46,7 @@ export default function BookingInvoicesPage() {
       <form className="space-y-3" onChange={() => {setPreview(null); setError("");}} onSubmit={e => {
         e.preventDefault();
         try {
+          if (!property) throw new Error("Select the property.");
           if (!paymentMethod) throw new Error("Select CASH or CARD.");
           if (!/^\d+(?:[.,]\d{1,2})?$/.test(total)) throw new Error("Invalid amount.");
           const details: BookingInvoiceDetails = { property, bookingNumber, guestName, checkIn, checkOut, totalCents: Math.round(Number(total.replace(",", ".")) * 100), paymentDate, paymentMethod };
@@ -51,7 +54,7 @@ export default function BookingInvoicesPage() {
           setError("");
         } catch (e) { setPreview(null); setError(e instanceof Error ? e.message : "Invalid details."); }
       }}>
-        <label className="block">Property<select className={field} value={property} onChange={e => setProperty(e.target.value as "marina" | "sun")}><option value="marina">Marina &amp; Beach</option><option value="sun">Sun &amp; Balcony</option></select></label>
+        <label className="block">Property<select className={field} required value={property} onChange={e => setProperty(e.target.value as "marina" | "sun" | "")}><option value="">Select property</option><option value="marina">Marina &amp; Beach</option><option value="sun">Sun &amp; Balcony</option></select></label>
         <label className="block">Booking number<input className={field} required value={bookingNumber} onChange={e => setBookingNumber(e.target.value)} inputMode="numeric"/></label>
         <label className="block">Guest<input className={field} required value={guestName} onChange={e => setGuestName(e.target.value)}/></label>
         <div className="grid grid-cols-2 gap-3">
