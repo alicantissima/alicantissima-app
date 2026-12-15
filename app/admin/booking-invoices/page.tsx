@@ -15,6 +15,9 @@ export default function BookingInvoicesPage() {
   const [checkIn, setCheckIn] = useState("");
   const [checkOut, setCheckOut] = useState("");
   const [total, setTotal] = useState("");
+  const [bookingTotal, setBookingTotal] = useState("");
+  const [amountConfirmed, setAmountConfirmed] = useState(false);
+  const [amountDialog, setAmountDialog] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "card" | "">("");
   const [paymentDate, setPaymentDate] = useState(today);
   const [preview, setPreview] = useState<ReturnType<typeof buildBookingInvoicePayload> | null>(null);
@@ -30,12 +33,12 @@ export default function BookingInvoicesPage() {
   const [issueResult, setIssueResult] = useState<{ invoiceId?: string; invoiceNumber?: string; pdfUrl?: string; paid?: boolean; needsReview?: boolean } | null>(null);
   const [attempted, setAttempted] = useState(false);
   async function issueInvoice() {
-    if (!reviewedDetails || issueLock.current || attempted || pdfLoading || checking || reading) return;
+    if (!reviewedDetails || !amountConfirmed || issueLock.current || attempted || pdfLoading || checking || reading) return;
     if (!window.confirm("Issue a REAL paid invoice for booking " + reviewedDetails.bookingNumber + " — EUR " + (reviewedDetails.totalCents / 100).toFixed(2) + " — " + reviewedDetails.paymentMethod.toUpperCase() + " received " + reviewedDetails.paymentDate + "?")) return;
     issueLock.current = true;
     setIssuing(true); setAttempted(true); setError(""); setIssueResult(null);
     try {
-      const response = await fetch("/api/admin/booking-invoices/issue", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...reviewedDetails, confirmed:true}) });
+      const response = await fetch("/api/admin/booking-invoices/issue", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...reviewedDetails, confirmed:true, amountConfirmed:true}) });
       const result = await response.json();
       if (result.invoiceId) setIssueResult(result);
       if (!response.ok) {
@@ -59,11 +62,11 @@ export default function BookingInvoicesPage() {
   }
   async function readScreenshot(file: File) {
     if (reading || pdfLoading || checking || issuing) return;
-    setReading(true); setAttempted(false); setIssueResult(null); setCandidates(null); setPdfUrl(""); setReviewedDetails(null); setProperty(""); setPreview(null); setError(""); setBookingNumber(""); setGuestName(""); setCheckIn(""); setCheckOut(""); setTotal(""); setPaymentMethod(""); setPaymentDate(today());
+    setReading(true); setAmountConfirmed(false); setAmountDialog(false); setBookingTotal(""); setAttempted(false); setIssueResult(null); setCandidates(null); setPdfUrl(""); setReviewedDetails(null); setProperty(""); setPreview(null); setError(""); setBookingNumber(""); setGuestName(""); setCheckIn(""); setCheckOut(""); setTotal(""); setPaymentMethod(""); setPaymentDate(today());
     try {
       const { readBookingScreenshot } = await import("@/lib/booking/readScreenshot");
       const result = await readBookingScreenshot(file);
-      setProperty(result.property); setBookingNumber(result.bookingNumber); setGuestName(result.guestName); setCheckIn(result.checkIn); setCheckOut(result.checkOut); setTotal(result.total);
+      setProperty(result.property); setBookingNumber(result.bookingNumber); setGuestName(result.guestName); setCheckIn(result.checkIn); setCheckOut(result.checkOut); setTotal(result.total); setBookingTotal(result.total);
       const missing = Object.entries(result).filter(([, value]) => !value).map(([key]) => key);
       if (missing.length) setError("Could not read: " + missing.join(", ") + ". Please review and complete."); 
     } catch (e) { setError(e instanceof Error ? e.message : "Screenshot recognition failed."); }
@@ -80,14 +83,15 @@ export default function BookingInvoicesPage() {
         <span className="text-sm">Or click to select an image</span>
         <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={reading} onChange={e => {const file = e.target.files?.[0]; if (file) void readScreenshot(file); e.target.value = "";}}/>
       </label>
-      <form className="space-y-3" onChange={() => {setCandidates(null); setPreview(null); setPdfUrl(""); setReviewedDetails(null); setError("");}} onSubmit={async e => {
+      <form className="space-y-3" onChange={() => {setAmountConfirmed(false); setCandidates(null); setPreview(null); setPdfUrl(""); setReviewedDetails(null); setError("");}} onSubmit={async e => {
         e.preventDefault();
         if (checking || issuing || attempted) return;
         setChecking(true); setCandidates(null); setPreview(null); setReviewedDetails(null); setPdfUrl(""); setError("");
         try {
           if (!property) throw new Error("Select the property.");
           if (!paymentMethod) throw new Error("Select CASH or CARD.");
-          if (!/^\d+(?:[.,]\d{1,2})?$/.test(total)) throw new Error("Invalid amount.");
+          if (!/^\d+(?:[.,]\d{1,2})?$/.test(total) || Number(total.replace(",", ".")) <= 0) throw new Error("Invalid amount.");
+          if (!amountConfirmed) { setAmountDialog(true); return; }
           const details: BookingInvoiceDetails = { property, bookingNumber, guestName, checkIn, checkOut, totalCents: Math.round(Number(total.replace(",", ".")) * 100), paymentDate, paymentMethod };
           const payload = buildBookingInvoicePayload(details, "1", today());
           const response = await fetch("/api/admin/booking-invoices/check", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(details)});
@@ -108,11 +112,14 @@ export default function BookingInvoicesPage() {
           <label>Check-in<input className={field} type="date" required value={checkIn} onChange={e => setCheckIn(e.target.value)}/></label>
           <label>Check-out<input className={field} type="date" required value={checkOut} onChange={e => setCheckOut(e.target.value)}/></label>
         </div>
-        <label className="block">Total paid (EUR)<input className={field} required inputMode="decimal" value={total} onChange={e => setTotal(e.target.value)}/></label>
+        {bookingTotal && <p className="text-sm">Booking total: EUR {bookingTotal}</p>}
+        <label className="block">Amount received (EUR)<input className={field} id="received-amount" required inputMode="decimal" value={total} onChange={e => setTotal(e.target.value)}/></label>
         <label className="block">Payment date<input className={field} type="date" required max={today()} value={paymentDate} onChange={e => setPaymentDate(e.target.value)}/></label>
-        <fieldset><legend>Payment method</legend><div className="grid grid-cols-2 gap-3">{(["cash","card"] as const).map(method => <button key={method} type="button" aria-pressed={paymentMethod === method} className={"rounded-lg border p-4 font-bold " + (paymentMethod === method ? "bg-black text-white" : "")} onClick={() => {setPaymentMethod(method); setCandidates(null); setPreview(null); setPdfUrl(""); setReviewedDetails(null);}}>{method.toUpperCase()}</button>)}</div></fieldset>
+        <fieldset><legend>Payment method</legend><div className="grid grid-cols-2 gap-3">{(["cash","card"] as const).map(method => <button key={method} type="button" aria-pressed={paymentMethod === method} className={"rounded-lg border p-4 font-bold " + (paymentMethod === method ? "bg-black text-white" : "")} onClick={() => {setPaymentMethod(method); setAmountConfirmed(false); setCandidates(null); setPreview(null); setPdfUrl(""); setReviewedDetails(null);}}>{method.toUpperCase()}</button>)}</div></fieldset>
         <button disabled={reading || checking} className="w-full rounded-lg bg-blue-700 p-3 font-bold text-white">{checking ? "Checking Alegra history…" : "Preview invoice"}</button></fieldset>
       </form>
+      {amountDialog && <div role="dialog" aria-modal="true" aria-labelledby="amount-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><div className="w-full max-w-md space-y-4 rounded-xl bg-white p-5 text-black"><h2 id="amount-title" className="text-lg font-bold">Confirm payment amount</h2><p>Was EUR {total} the amount actually received?</p><button type="button" className="w-full rounded-lg bg-green-700 p-3 font-bold text-white" onClick={() => {setAmountConfirmed(true); setAmountDialog(false);}}>Yes, correct</button><button type="button" className="w-full rounded-lg border p-3 font-bold" onClick={() => {setAmountConfirmed(false); setAmountDialog(false); document.getElementById("received-amount")?.focus();}}>No, edit amount</button></div></div>}
+      {amountConfirmed && !preview && <p className="text-green-700">Amount confirmed. Click Preview invoice to continue.</p>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {candidates && candidates.length > 0 && <section role="alert" className="space-y-2 rounded-xl border border-red-500 bg-red-50 p-4 text-red-900"><h2 className="font-bold">Possible duplicate — blocked</h2>{candidates.map(candidate => <p key={candidate.id}>{candidate.number} · {candidate.status} · {candidate.reason}</p>)}<p>Verify the existing invoice in Alegra before proceeding.</p></section>}
       {preview && <section className="space-y-2 rounded-xl border p-4">
