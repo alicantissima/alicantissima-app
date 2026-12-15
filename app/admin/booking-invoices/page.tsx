@@ -21,6 +21,8 @@ export default function BookingInvoicesPage() {
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [candidates, setCandidates] = useState<{id: string; number: string; reason: string; status: string}[] | null>(null);
   const [pdfUrl, setPdfUrl] = useState("");
   const [reviewedDetails, setReviewedDetails] = useState<BookingInvoiceDetails | null>(null);
   async function loadAlegraPreview() {
@@ -35,8 +37,8 @@ export default function BookingInvoicesPage() {
     finally { setPdfLoading(false); }
   }
   async function readScreenshot(file: File) {
-    if (reading || pdfLoading) return;
-    setReading(true); setPdfUrl(""); setReviewedDetails(null); setProperty(""); setPreview(null); setError(""); setBookingNumber(""); setGuestName(""); setCheckIn(""); setCheckOut(""); setTotal(""); setPaymentMethod(""); setPaymentDate(today());
+    if (reading || pdfLoading || checking) return;
+    setReading(true); setCandidates(null); setPdfUrl(""); setReviewedDetails(null); setProperty(""); setPreview(null); setError(""); setBookingNumber(""); setGuestName(""); setCheckIn(""); setCheckOut(""); setTotal(""); setPaymentMethod(""); setPaymentDate(today());
     try {
       const { readBookingScreenshot } = await import("@/lib/booking/readScreenshot");
       const result = await readBookingScreenshot(file);
@@ -57,19 +59,28 @@ export default function BookingInvoicesPage() {
         <span className="text-sm">Or click to select an image</span>
         <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={reading} onChange={e => {const file = e.target.files?.[0]; if (file) void readScreenshot(file); e.target.value = "";}}/>
       </label>
-      <form className="space-y-3" onChange={() => {setPreview(null); setPdfUrl(""); setReviewedDetails(null); setError("");}} onSubmit={e => {
+      <form className="space-y-3" onChange={() => {setCandidates(null); setPreview(null); setPdfUrl(""); setReviewedDetails(null); setError("");}} onSubmit={async e => {
         e.preventDefault();
+        if (checking) return;
+        setChecking(true); setCandidates(null); setPreview(null); setReviewedDetails(null); setPdfUrl(""); setError("");
         try {
           if (!property) throw new Error("Select the property.");
           if (!paymentMethod) throw new Error("Select CASH or CARD.");
           if (!/^\d+(?:[.,]\d{1,2})?$/.test(total)) throw new Error("Invalid amount.");
           const details: BookingInvoiceDetails = { property, bookingNumber, guestName, checkIn, checkOut, totalCents: Math.round(Number(total.replace(",", ".")) * 100), paymentDate, paymentMethod };
-          setPreview(buildBookingInvoicePayload(details, "1", today()));
+          const payload = buildBookingInvoicePayload(details, "1", today());
+          const response = await fetch("/api/admin/booking-invoices/check", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(details)});
+          const result = await response.json();
+          if (!response.ok || !Array.isArray(result.candidates)) throw new Error(result.error || "Unable to check invoice history.");
+          setCandidates(result.candidates);
+          if (result.candidates.length) return;
+          setPreview(payload);
           setReviewedDetails(details); setPdfUrl("");
           setError("");
         } catch (e) { setPreview(null); setError(e instanceof Error ? e.message : "Invalid details."); }
+        finally { setChecking(false); }
       }}>
-        <fieldset disabled={pdfLoading || reading} className="space-y-3"><label className="block">Property<select className={field} required value={property} onChange={e => setProperty(e.target.value as "marina" | "sun" | "")}><option value="">Select property</option><option value="marina">Marina &amp; Beach</option><option value="sun">Sun &amp; Balcony</option></select></label>
+        <fieldset disabled={pdfLoading || reading || checking} className="space-y-3"><label className="block">Property<select className={field} required value={property} onChange={e => setProperty(e.target.value as "marina" | "sun" | "")}><option value="">Select property</option><option value="marina">Marina &amp; Beach</option><option value="sun">Sun &amp; Balcony</option></select></label>
         <label className="block">Booking number<input className={field} required value={bookingNumber} onChange={e => setBookingNumber(e.target.value)} inputMode="numeric"/></label>
         <label className="block">Guest<input className={field} required value={guestName} onChange={e => setGuestName(e.target.value)}/></label>
         <div className="grid grid-cols-2 gap-3">
@@ -78,12 +89,14 @@ export default function BookingInvoicesPage() {
         </div>
         <label className="block">Total paid (EUR)<input className={field} required inputMode="decimal" value={total} onChange={e => setTotal(e.target.value)}/></label>
         <label className="block">Payment date<input className={field} type="date" required max={today()} value={paymentDate} onChange={e => setPaymentDate(e.target.value)}/></label>
-        <fieldset><legend>Payment method</legend><div className="grid grid-cols-2 gap-3">{(["cash","card"] as const).map(method => <button key={method} type="button" aria-pressed={paymentMethod === method} className={"rounded-lg border p-4 font-bold " + (paymentMethod === method ? "bg-black text-white" : "")} onClick={() => {setPaymentMethod(method); setPreview(null); setPdfUrl(""); setReviewedDetails(null);}}>{method.toUpperCase()}</button>)}</div></fieldset>
-        <button disabled={reading} className="w-full rounded-lg bg-blue-700 p-3 font-bold text-white">Preview invoice</button></fieldset>
+        <fieldset><legend>Payment method</legend><div className="grid grid-cols-2 gap-3">{(["cash","card"] as const).map(method => <button key={method} type="button" aria-pressed={paymentMethod === method} className={"rounded-lg border p-4 font-bold " + (paymentMethod === method ? "bg-black text-white" : "")} onClick={() => {setPaymentMethod(method); setCandidates(null); setPreview(null); setPdfUrl(""); setReviewedDetails(null);}}>{method.toUpperCase()}</button>)}</div></fieldset>
+        <button disabled={reading || checking} className="w-full rounded-lg bg-blue-700 p-3 font-bold text-white">{checking ? "Checking Alegra history…" : "Preview invoice"}</button></fieldset>
       </form>
       {error && <p role="alert" className="text-red-700">{error}</p>}
+      {candidates && candidates.length > 0 && <section role="alert" className="space-y-2 rounded-xl border border-red-500 bg-red-50 p-4 text-red-900"><h2 className="font-bold">Possible duplicate — blocked</h2>{candidates.map(candidate => <p key={candidate.id}>{candidate.number} · {candidate.status} · {candidate.reason}</p>)}<p>Verify the existing invoice in Alegra before proceeding.</p></section>}
       {preview && <section className="space-y-2 rounded-xl border p-4">
         <h2 className="font-bold">BOOK · Invoice preview</h2>
+        <p className="text-green-700">No matching historical invoices found.</p>
         <p>Invoice date: {preview.date}</p>
         <p>Payment date: {preview.payments?.[0]?.date}</p>
         <p>Nights: {preview.items[0].quantity}</p>
