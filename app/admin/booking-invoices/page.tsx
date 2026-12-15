@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import Link from "next/link";
 import { buildBookingInvoicePayload, type BookingInvoiceDetails } from "@/lib/alegra/bookingInvoicePayload";
 
@@ -25,8 +25,29 @@ export default function BookingInvoicesPage() {
   const [candidates, setCandidates] = useState<{id: string; number: string; reason: string; status: string}[] | null>(null);
   const [pdfUrl, setPdfUrl] = useState("");
   const [reviewedDetails, setReviewedDetails] = useState<BookingInvoiceDetails | null>(null);
+  const [issuing, setIssuing] = useState(false);
+  const issueLock = useRef(false);
+  const [issueResult, setIssueResult] = useState<{ invoiceId?: string; invoiceNumber?: string; pdfUrl?: string; paid?: boolean; needsReview?: boolean } | null>(null);
+  const [attempted, setAttempted] = useState(false);
+  async function issueInvoice() {
+    if (!reviewedDetails || issueLock.current || attempted || pdfLoading || checking || reading) return;
+    if (!window.confirm("Issue a REAL paid invoice for booking " + reviewedDetails.bookingNumber + " — EUR " + (reviewedDetails.totalCents / 100).toFixed(2) + " — " + reviewedDetails.paymentMethod.toUpperCase() + " received " + reviewedDetails.paymentDate + "?")) return;
+    issueLock.current = true;
+    setIssuing(true); setAttempted(true); setError(""); setIssueResult(null);
+    try {
+      const response = await fetch("/api/admin/booking-invoices/issue", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...reviewedDetails, confirmed:true}) });
+      const result = await response.json();
+      if (result.invoiceId) setIssueResult(result);
+      if (!response.ok) {
+        setError((result.error || "Issuance failed.") + (result.existing ? " Registry: " + result.existing.status + " " + (result.existing.invoice_number || "") : "") + (Array.isArray(result.candidates) ? " " + result.candidates.map((x: {number:string}) => x.number).join(", ") : ""));
+        return;
+      }
+      setIssueResult(result);
+    } catch { setError("Invoice outcome unknown. Verify Alegra before any retry."); }
+    finally { setIssuing(false); issueLock.current = false; }
+  }
   async function loadAlegraPreview() {
-    if (!reviewedDetails || pdfLoading) return;
+    if (!reviewedDetails || pdfLoading || issuing || attempted) return;
     setPdfLoading(true); setError(""); setPdfUrl("");
     try {
       const response = await fetch("/api/admin/booking-invoices/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reviewedDetails) });
@@ -37,8 +58,8 @@ export default function BookingInvoicesPage() {
     finally { setPdfLoading(false); }
   }
   async function readScreenshot(file: File) {
-    if (reading || pdfLoading || checking) return;
-    setReading(true); setCandidates(null); setPdfUrl(""); setReviewedDetails(null); setProperty(""); setPreview(null); setError(""); setBookingNumber(""); setGuestName(""); setCheckIn(""); setCheckOut(""); setTotal(""); setPaymentMethod(""); setPaymentDate(today());
+    if (reading || pdfLoading || checking || issuing) return;
+    setReading(true); setAttempted(false); setIssueResult(null); setCandidates(null); setPdfUrl(""); setReviewedDetails(null); setProperty(""); setPreview(null); setError(""); setBookingNumber(""); setGuestName(""); setCheckIn(""); setCheckOut(""); setTotal(""); setPaymentMethod(""); setPaymentDate(today());
     try {
       const { readBookingScreenshot } = await import("@/lib/booking/readScreenshot");
       const result = await readBookingScreenshot(file);
@@ -53,7 +74,7 @@ export default function BookingInvoicesPage() {
     <main className="mx-auto max-w-xl space-y-4 p-5" onPaste={e => { const file = Array.from(e.clipboardData.files).find(f => f.type.startsWith("image/")); if (file) { e.preventDefault(); void readScreenshot(file); } }}>
       <Link href="/admin" className="text-sm underline">← Admin</Link>
       <h1 className="text-2xl font-bold">Auto Invoice | Booking</h1>
-      <p className="text-sm text-gray-600">Preview only — no invoices will be issued.</p>
+      <p className="text-sm text-gray-600">Review all extracted details before issuing.</p>
       <label tabIndex={0} className="block cursor-pointer rounded-xl border-2 border-dashed p-6 text-center">
         <span className="block font-bold">{reading ? "Reading screenshot…" : "Paste Booking screenshot (Ctrl+V)"}</span>
         <span className="text-sm">Or click to select an image</span>
@@ -61,7 +82,7 @@ export default function BookingInvoicesPage() {
       </label>
       <form className="space-y-3" onChange={() => {setCandidates(null); setPreview(null); setPdfUrl(""); setReviewedDetails(null); setError("");}} onSubmit={async e => {
         e.preventDefault();
-        if (checking) return;
+        if (checking || issuing || attempted) return;
         setChecking(true); setCandidates(null); setPreview(null); setReviewedDetails(null); setPdfUrl(""); setError("");
         try {
           if (!property) throw new Error("Select the property.");
@@ -80,7 +101,7 @@ export default function BookingInvoicesPage() {
         } catch (e) { setPreview(null); setError(e instanceof Error ? e.message : "Invalid details."); }
         finally { setChecking(false); }
       }}>
-        <fieldset disabled={pdfLoading || reading || checking} className="space-y-3"><label className="block">Property<select className={field} required value={property} onChange={e => setProperty(e.target.value as "marina" | "sun" | "")}><option value="">Select property</option><option value="marina">Marina &amp; Beach</option><option value="sun">Sun &amp; Balcony</option></select></label>
+        <fieldset disabled={pdfLoading || reading || checking || issuing || attempted} className="space-y-3"><label className="block">Property<select className={field} required value={property} onChange={e => setProperty(e.target.value as "marina" | "sun" | "")}><option value="">Select property</option><option value="marina">Marina &amp; Beach</option><option value="sun">Sun &amp; Balcony</option></select></label>
         <label className="block">Booking number<input className={field} required value={bookingNumber} onChange={e => setBookingNumber(e.target.value)} inputMode="numeric"/></label>
         <label className="block">Guest<input className={field} required value={guestName} onChange={e => setGuestName(e.target.value)}/></label>
         <div className="grid grid-cols-2 gap-3">
@@ -103,9 +124,16 @@ export default function BookingInvoicesPage() {
         <p>Net unit price: {preview.items[0].price.toFixed(6)} EUR</p>
         <p>IVA: 10%</p>
         <p className="text-xl font-bold">Total: {preview.payments?.[0]?.amount.toFixed(2)} EUR</p>
-        <p className="text-sm">No invoice has been issued.</p>
-        <button type="button" disabled={pdfLoading} onClick={() => void loadAlegraPreview()} className="w-full rounded-lg border p-3 font-bold">{pdfLoading ? "Generating PDF…" : "Preview Alegra (PDF)"}</button>
+        {!attempted && <p className="text-sm">No invoice has been issued.</p>}
+        {attempted && !issueResult && <p className="text-amber-700">Issuance attempted. Verify the result before retrying.</p>}
+        <button type="button" disabled={pdfLoading || issuing || attempted} onClick={() => void loadAlegraPreview()} className="w-full rounded-lg border p-3 font-bold">{pdfLoading ? "Generating PDF…" : "Preview Alegra (PDF)"}</button>
         {pdfUrl && <a href={pdfUrl} target="_blank" rel="noopener noreferrer" className="block rounded-lg bg-blue-700 p-3 text-center font-bold text-white">Open Alegra PDF ↗</a>}
+        {!attempted && <button type="button" disabled={pdfLoading || issuing || !pdfUrl} onClick={() => void issueInvoice()} className="w-full rounded-lg bg-green-700 p-3 font-bold text-white disabled:opacity-50">Issue paid invoice</button>}
+        {issuing && <p role="status">Issuing invoice… Do not close this page.</p>}
+        {issueResult && <div role="status" className="space-y-2 rounded-lg border p-3">
+          <p className="font-bold">{issueResult.paid ? "Invoice issued and paid" : "Invoice requires verification"} — {issueResult.invoiceNumber || issueResult.invoiceId}</p>
+          {issueResult.pdfUrl && /^https:\/\//i.test(issueResult.pdfUrl) && <a href={issueResult.pdfUrl} target="_blank" rel="noopener noreferrer" className="underline">Open issued invoice PDF</a>}
+        </div>}
       </section>}
     </main>
   );
