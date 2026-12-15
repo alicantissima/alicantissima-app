@@ -13,8 +13,8 @@ export async function POST(request: Request) {
     const allowed = (process.env.BOOKING_INVOICE_ALLOWED_EMAILS ?? "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
     if (error || !user || !allowed.includes(user.email?.toLowerCase() ?? "")) return reply({ error: "Not authorized to issue Booking invoices." }, 403);
     if (process.env.BOOKING_INVOICE_ISSUE_ENABLED !== "true") return reply({ error: "Invoice issuance is disabled." }, 503);
-    const details = await request.json() as BookingInvoiceDetails & { confirmed?: boolean };
-    if (details.confirmed !== true || !["marina", "sun"].includes(details.property) || !["cash", "card"].includes(details.paymentMethod) || typeof details.guestName !== "string" || details.guestName.length > 200 || typeof details.bookingNumber !== "string") return reply({ error: "Invalid or unconfirmed invoice details." }, 400);
+    const details = await request.json() as BookingInvoiceDetails & { confirmed?: boolean; amountConfirmed?: boolean };
+    if (details.confirmed !== true || details.amountConfirmed !== true || !["marina", "sun"].includes(details.property) || !["cash", "card"].includes(details.paymentMethod) || typeof details.guestName !== "string" || details.guestName.length > 200 || typeof details.bookingNumber !== "string") return reply({ error: "Invalid or unconfirmed invoice details." }, 400);
     const date = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
     const payload = buildBookingInvoicePayload(details, "1", date);
     const db = createAdminClient();
