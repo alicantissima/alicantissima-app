@@ -28,7 +28,7 @@ export async function readBookingScreenshot(file: File) {
     const combined = all + "\n" + header;
     const marina = /\b10501374\b|marina\s*(?:&|and)?\s*beach/i.test(combined);
     const sun = /\b17740832\b|sun\s*(?:&|and)?\s*balcony/i.test(combined);
-    if (marina === sun) throw new Error("Cannot identify the property reliably. Include the blue Booking header or enter the details manually.");
+
     function field(label: RegExp, value: RegExp) {
       const anchors = lines.filter(l => label.test(l.text));
       for (const anchor of anchors) {
@@ -54,7 +54,7 @@ export async function readBookingScreenshot(file: File) {
     const checkIn = iso(field(/Check.in\s*:?/i,datePattern));
     const checkOut = iso(field(/Check.out\s*:?/i,datePattern));
     const total = field(/Total price\s*:?/i, /€\s*\d[\d,.]*/).replace(/€|\s/g,"").replace(/,(?=\d{3}(?:[.,]|$))/g,"").replace(",",".");
-    if (!bookingNumber || !guestName || !checkIn || !checkOut || !total || !/^\d+(?:\.\d{1,2})?$/.test(total)) throw new Error("Some fields could not be read reliably. Try a clearer screenshot or enter them manually.");
-    return { property: sun ? "sun" as const : "marina" as const, bookingNumber, guestName, checkIn, checkOut, total };
+    const property = marina === sun ? "" as const : sun ? "sun" as const : "marina" as const;
+    return { property, bookingNumber, guestName, checkIn, checkOut, total: /^\d+(?:\.\d{1,2})?$/.test(total) ? total : "" };
   } finally { await worker.terminate(); }
 }
