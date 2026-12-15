@@ -8,9 +8,27 @@ export async function readBookingScreenshot(file: File) {
     const { data } = await worker.recognize(file, {}, { blocks: true });
     const lines = (data.blocks ?? []).flatMap(b => b.paragraphs.flatMap(p => p.lines)).map(l => ({ text: l.text.trim(), x: l.bbox.x0, y: l.bbox.y0, bottom: l.bbox.y1 }));
     const all = data.text;
-    const marina = /\b10501374\b/.test(all);
-    const sun = /\b17740832\b/.test(all);
-    if (marina === sun) throw new Error("Cannot identify the property. Include the blue Booking header.");
+    const bitmap = await createImageBitmap(file);
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width * 2;
+    canvas.height = Math.min(bitmap.height, Math.max(55, Math.round(bitmap.height * 0.1))) * 2;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) { bitmap.close(); throw new Error("Cannot read image."); }
+    ctx.drawImage(bitmap, 0, 0, bitmap.width * 2, bitmap.height * 2);
+    bitmap.close();
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const v = (pixels.data[i] + pixels.data[i+1] + pixels.data[i+2]) / 3;
+      const out = v > 150 ? 0 : 255;
+      pixels.data[i] = pixels.data[i+1] = pixels.data[i+2] = out;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
+    const header = (await worker.recognize(canvas)).data.text;
+    const combined = all + "\n" + header;
+    const marina = /\b10501374\b|marina\s*(?:&|and)?\s*beach/i.test(combined);
+    const sun = /\b17740832\b|sun\s*(?:&|and)?\s*balcony/i.test(combined);
+    if (marina === sun) throw new Error("Cannot identify the property reliably. Include the blue Booking header or enter the details manually.");
     function field(label: RegExp, value: RegExp) {
       const anchors = lines.filter(l => label.test(l.text));
       for (const anchor of anchors) {
