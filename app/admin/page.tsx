@@ -1296,6 +1296,13 @@ function renderTodayResultsBar() {
     Histórico
   </Link>
 
+  <Link
+    href="/admin/booking-invoices"
+    className="inline-flex h-11 items-center justify-center rounded-xl border border-blue-300 bg-blue-50 px-5 text-sm font-semibold text-blue-900 shadow-sm hover:bg-blue-100"
+  >
+    Booking Invoices
+  </Link>
+
 </div>
     </div>
   </div>
