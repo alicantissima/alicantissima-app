@@ -4,8 +4,8 @@ export const BOOKING_INVOICE_CONFIG = {
   numberTemplateId: "5",
   taxId: "2",
   properties: {
-    marina: { itemId: "6", reference: "BOOK-MARINA&BEACH" },
-    sun: { itemId: "7", reference: "BOOK-SUB&BALCONY" },
+    marina: { bookingPropertyId: "10501374", itemId: "6", reference: "BOOK-MARINA&BEACH" },
+    sun: { bookingPropertyId: "17740832", itemId: "7", reference: "BOOK-SUB&BALCONY" },
   },
   accounts: { cash: "2", card: "3" },
 } as const;
