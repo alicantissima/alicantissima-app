@@ -24,10 +24,8 @@ export default function BookingInvoicesPage() {
     if (reading) return;
     setReading(true); setPreview(null); setError(""); setBookingNumber(""); setGuestName(""); setCheckIn(""); setCheckOut(""); setTotal(""); setPaymentMethod(""); setPaymentDate(today());
     try {
-      const form = new FormData(); form.append("image", file);
-      const response = await fetch("/api/admin/booking-invoices/read", { method: "POST", body: form });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Screenshot recognition failed.");
+      const { readBookingScreenshot } = await import("@/lib/booking/readScreenshot");
+      const result = await readBookingScreenshot(file);
       setProperty(result.property); setBookingNumber(result.bookingNumber); setGuestName(result.guestName); setCheckIn(result.checkIn); setCheckOut(result.checkOut); setTotal(result.total); 
     } catch (e) { setError(e instanceof Error ? e.message : "Screenshot recognition failed."); }
     finally { setReading(false); }
