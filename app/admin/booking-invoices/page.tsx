@@ -19,12 +19,30 @@ export default function BookingInvoicesPage() {
   const [paymentDate, setPaymentDate] = useState(today);
   const [preview, setPreview] = useState<ReturnType<typeof buildBookingInvoicePayload> | null>(null);
   const [error, setError] = useState("");
+  const [reading, setReading] = useState(false);
+  async function readScreenshot(file: File) {
+    if (reading) return;
+    setReading(true); setPreview(null); setError(""); setBookingNumber(""); setGuestName(""); setCheckIn(""); setCheckOut(""); setTotal(""); setPaymentMethod(""); setPaymentDate(today());
+    try {
+      const form = new FormData(); form.append("image", file);
+      const response = await fetch("/api/admin/booking-invoices/read", { method: "POST", body: form });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Screenshot recognition failed.");
+      setProperty(result.property); setBookingNumber(result.bookingNumber); setGuestName(result.guestName); setCheckIn(result.checkIn); setCheckOut(result.checkOut); setTotal(result.total); 
+    } catch (e) { setError(e instanceof Error ? e.message : "Screenshot recognition failed."); }
+    finally { setReading(false); }
+  }
   const field = "w-full rounded-lg border p-3";
   return (
-    <main className="mx-auto max-w-xl space-y-4 p-5">
+    <main className="mx-auto max-w-xl space-y-4 p-5" onPaste={e => { const file = Array.from(e.clipboardData.files).find(f => f.type.startsWith("image/")); if (file) { e.preventDefault(); void readScreenshot(file); } }}>
       <Link href="/admin" className="text-sm underline">← Admin</Link>
       <h1 className="text-2xl font-bold">Auto Invoice | Booking</h1>
-      <p className="text-sm text-gray-600">Preview only — invoice submission and screenshot recognition are not enabled yet.</p>
+      <p className="text-sm text-gray-600">Preview only — no invoices will be issued.</p>
+      <label tabIndex={0} className="block cursor-pointer rounded-xl border-2 border-dashed p-6 text-center">
+        <span className="block font-bold">{reading ? "Reading screenshot…" : "Paste Booking screenshot (Ctrl+V)"}</span>
+        <span className="text-sm">Or click to select an image</span>
+        <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={reading} onChange={e => {const file = e.target.files?.[0]; if (file) void readScreenshot(file); e.target.value = "";}}/>
+      </label>
       <form className="space-y-3" onChange={() => {setPreview(null); setError("");}} onSubmit={e => {
         e.preventDefault();
         try {
@@ -45,7 +63,7 @@ export default function BookingInvoicesPage() {
         <label className="block">Total paid (EUR)<input className={field} required inputMode="decimal" value={total} onChange={e => setTotal(e.target.value)}/></label>
         <label className="block">Payment date<input className={field} type="date" required max={today()} value={paymentDate} onChange={e => setPaymentDate(e.target.value)}/></label>
         <fieldset><legend>Payment method</legend><div className="grid grid-cols-2 gap-3">{(["cash","card"] as const).map(method => <button key={method} type="button" aria-pressed={paymentMethod === method} className={"rounded-lg border p-4 font-bold " + (paymentMethod === method ? "bg-black text-white" : "")} onClick={() => {setPaymentMethod(method); setPreview(null);}}>{method.toUpperCase()}</button>)}</div></fieldset>
-        <button className="w-full rounded-lg bg-blue-700 p-3 font-bold text-white">Preview invoice</button>
+        <button disabled={reading} className="w-full rounded-lg bg-blue-700 p-3 font-bold text-white">Preview invoice</button>
       </form>
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {preview && <section className="space-y-2 rounded-xl border p-4">
