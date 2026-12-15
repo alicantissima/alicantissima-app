@@ -1,0 +1,63 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { buildBookingInvoicePayload, type BookingInvoiceDetails } from "@/lib/alegra/bookingInvoicePayload";
+
+function today() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
+export default function BookingInvoicesPage() {
+  const [property, setProperty] = useState<"marina" | "sun">("marina");
+  const [bookingNumber, setBookingNumber] = useState("");
+  const [guestName, setGuestName] = useState("");
+  const [checkIn, setCheckIn] = useState("");
+  const [checkOut, setCheckOut] = useState("");
+  const [total, setTotal] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"cash" | "card" | "">("");
+  const [paymentDate, setPaymentDate] = useState(today);
+  const [preview, setPreview] = useState<ReturnType<typeof buildBookingInvoicePayload> | null>(null);
+  const [error, setError] = useState("");
+  const field = "w-full rounded-lg border p-3";
+  return (
+    <main className="mx-auto max-w-xl space-y-4 p-5">
+      <Link href="/admin" className="text-sm underline">← Admin</Link>
+      <h1 className="text-2xl font-bold">Auto Invoice | Booking</h1>
+      <p className="text-sm text-gray-600">Preview only — invoice submission and screenshot recognition are not enabled yet.</p>
+      <form className="space-y-3" onChange={() => {setPreview(null); setError("");}} onSubmit={e => {
+        e.preventDefault();
+        try {
+          if (!paymentMethod) throw new Error("Select CASH or CARD.");
+          if (!/^\d+(?:[.,]\d{1,2})?$/.test(total)) throw new Error("Invalid amount.");
+          const details: BookingInvoiceDetails = { property, bookingNumber, guestName, checkIn, checkOut, totalCents: Math.round(Number(total.replace(",", ".")) * 100), paymentDate, paymentMethod };
+          setPreview(buildBookingInvoicePayload(details, "preview-only", today()));
+          setError("");
+        } catch (e) { setPreview(null); setError(e instanceof Error ? e.message : "Invalid details."); }
+      }}>
+        <label className="block">Property<select className={field} value={property} onChange={e => setProperty(e.target.value as "marina" | "sun")}><option value="marina">Marina &amp; Beach</option><option value="sun">Sun &amp; Balcony</option></select></label>
+        <label className="block">Booking number<input className={field} required value={bookingNumber} onChange={e => setBookingNumber(e.target.value)} inputMode="numeric"/></label>
+        <label className="block">Guest<input className={field} required value={guestName} onChange={e => setGuestName(e.target.value)}/></label>
+        <div className="grid grid-cols-2 gap-3">
+          <label>Check-in<input className={field} type="date" required value={checkIn} onChange={e => setCheckIn(e.target.value)}/></label>
+          <label>Check-out<input className={field} type="date" required value={checkOut} onChange={e => setCheckOut(e.target.value)}/></label>
+        </div>
+        <label className="block">Total paid (EUR)<input className={field} required inputMode="decimal" value={total} onChange={e => setTotal(e.target.value)}/></label>
+        <label className="block">Payment date<input className={field} type="date" required max={today()} value={paymentDate} onChange={e => setPaymentDate(e.target.value)}/></label>
+        <fieldset><legend>Payment method</legend><div className="grid grid-cols-2 gap-3">{(["cash","card"] as const).map(method => <button key={method} type="button" aria-pressed={paymentMethod === method} className={"rounded-lg border p-4 font-bold " + (paymentMethod === method ? "bg-black text-white" : "")} onClick={() => {setPaymentMethod(method); setPreview(null);}}>{method.toUpperCase()}</button>)}</div></fieldset>
+        <button className="w-full rounded-lg bg-blue-700 p-3 font-bold text-white">Preview invoice</button>
+      </form>
+      {error && <p role="alert" className="text-red-700">{error}</p>}
+      {preview && <section className="space-y-2 rounded-xl border p-4">
+        <h2 className="font-bold">BOOK · Invoice preview</h2>
+        <p>Invoice date: {preview.date}</p>
+        <p>Payment date: {preview.payments?.[0]?.date}</p>
+        <p>Nights: {preview.items[0].quantity}</p>
+        <p>Net unit price: {preview.items[0].price.toFixed(6)} EUR</p>
+        <p>IVA: 10%</p>
+        <p className="text-xl font-bold">Total: {preview.payments?.[0]?.amount.toFixed(2)} EUR</p>
+        <p className="text-sm">No invoice has been issued.</p>
+      </section>}
+    </main>
+  );
+}
