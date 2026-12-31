@@ -216,10 +216,10 @@ useEffect(() => {
 }, [date, totalShowerPeople]);
 
   useEffect(() => {
-    if (dropOffTime && !baseAvailableSlots.includes(dropOffTime)) {
+    if (dropOffTime && (!baseAvailableSlots.includes(dropOffTime) || !isTimeSlotSelectable(dropOffTime, date))) {
       setDropOffTime("");
     }
-  }, [dropOffTime, baseAvailableSlots]);
+  }, [dropOffTime, baseAvailableSlots, date]);
 
   useEffect(() => {
   if (
