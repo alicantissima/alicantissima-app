@@ -9,7 +9,7 @@ import {
   getShowerEndTime,
   timeToMinutes,
 } from "@/lib/showers";
-import { getClosingTimeForDate } from "@/lib/time-slots";
+import { getClosingTimeForDate, getOpeningTimeForDate } from "@/lib/time-slots";
 
 export const dynamic = "force-dynamic";
 
@@ -252,11 +252,13 @@ const normalizedExistingShowerItems = existingShowerItems.map((item: any) => ({
 
     const requestedDuration = getShowerDurationMinutes(quantity);
     const startTimes = generateShowerStartTimes(requestedDuration);
+    const openingMinutes = timeToMinutes(getOpeningTimeForDate(date));
     const closingMinutes = timeToMinutes(getClosingTimeForDate(date));
 
     const slots = startTimes.map((startTime) => {
       const endTime = getShowerEndTime(startTime, quantity);
-      const withinOpeningHours = timeToMinutes(endTime) <= closingMinutes;
+      const withinOpeningHours =
+        timeToMinutes(startTime) >= openingMinutes && timeToMinutes(endTime) <= closingMinutes;
 
       const availableRoom = withinOpeningHours
         ? getFreeShowerRoom({

@@ -8,7 +8,7 @@ import { calculateDiscount } from "@/lib/promotions";
 import { randomBytes } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getBookingPaymentMode, type BookingPaymentMode } from "@/lib/booking-payment-mode";
-import { EARLY_CLOSING_DATE, EARLY_CLOSING_TIME, isTimeSlotSelectable } from "@/lib/time-slots";
+import { EARLY_CLOSING_DATE, EARLY_CLOSING_TIME, LATE_OPENING_DATE, LATE_OPENING_TIME, isTimeSlotSelectable } from "@/lib/time-slots";
 import { getMessages, normalizeLanguage } from "@/lib/i18n";
 import { sendPushToAll } from "@/lib/push/send-push";
 import {
@@ -1629,6 +1629,30 @@ if (serviceDate < todayMadrid) {
 for (const item of items) {
   const itemDate =
     typeof item.meta?.date === "string" ? item.meta.date : serviceDate;
+
+  // New Year's Day: also enforce the late opening on the server,
+  // including stale carts created before the availability update.
+  if (itemDate === LATE_OPENING_DATE) {
+    const dropOff = typeof item.meta?.dropOffTime === "string" ? item.meta.dropOffTime : "";
+    const pickUp = typeof item.meta?.pickUpTime === "string" ? item.meta.pickUpTime : "";
+    const showerStart = typeof item.meta?.showerTime === "string" ? item.meta.showerTime : "";
+    const hasLuggage = item.productType === "luggage" || item.productType === "combo";
+    const hasShower = item.productType === "shower" || item.productType === "combo";
+
+    if (
+      (hasLuggage && ((source === "site" && !dropOff) ||
+        (dropOff && !isTimeSlotSelectable(dropOff, itemDate)) ||
+        (pickUp && !isTimeSlotSelectable(pickUp, itemDate)))) ||
+      (hasShower && ((source === "site" && !showerStart) ||
+        (showerStart && (!Number.isFinite(timeToMinutes(showerStart)) ||
+          timeToMinutes(showerStart) < timeToMinutes(LATE_OPENING_TIME)))))
+    ) {
+      return {
+        ok: false,
+        error: "On 1 January 2027, we open at 11:00. Please select a time from 11:00 onwards.",
+      };
+    }
+  }
 
   if (itemDate !== EARLY_CLOSING_DATE) continue;
 

@@ -58,6 +58,16 @@ export const HIGH_SEASON_CLOSING_TIME = "22:00";
 export const EARLY_CLOSING_DATE = "2026-11-13";
 export const EARLY_CLOSING_TIME = "18:00";
 
+// New Year's Day: one-off late opening, with no change to other dates.
+export const LATE_OPENING_DATE = "2027-01-01";
+export const LATE_OPENING_TIME = "11:00";
+
+export function getOpeningTimeForDate(date?: string) {
+  return (date || getMadridDateString()) === LATE_OPENING_DATE
+    ? LATE_OPENING_TIME
+    : "10:00";
+}
+
 export function getClosingTimeForDate(date?: string) {
   const effectiveDate = date || getMadridDateString();
 
@@ -76,7 +86,10 @@ export function getSlotStartTime(slot: string) {
 
 export function isTimeSlotSelectable(slot: string, date?: string) {
   const slotStartMinutes = timeStringToMinutes(getSlotStartTime(slot));
+  const openingMinutes = timeStringToMinutes(getOpeningTimeForDate(date));
   const closingMinutes = timeStringToMinutes(getClosingTimeForDate(date));
+
+  if (slotStartMinutes < openingMinutes) return false;
 
   // The 13 November exception requires the ENTIRE 30-minute slot to end by 18:00.
   // Preserve the existing start-time rules on all other dates.
