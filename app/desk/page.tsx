@@ -829,6 +829,7 @@ const upcoming = sortDeskUpcoming(
 
       <section className="mt-8 flex flex-col items-center justify-center gap-4">
   <CompanyDetails />
+  <Link href="/desk/agenda" className="inline-flex h-11 items-center justify-center rounded-xl border border-gray-300 bg-white px-5 text-sm font-semibold text-gray-900 shadow-sm hover:bg-gray-50">Agenda</Link>
   <div className="opacity-70">
     <EnablePushButton />
   </div>
