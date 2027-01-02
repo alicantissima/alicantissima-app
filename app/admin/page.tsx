@@ -1,6 +1,7 @@
 
 
 import Link from "next/link";
+import CompanyDetails from "@/components/company-details";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import AdminQrScanner from "@/components/admin-qr-scanner";
@@ -1421,6 +1422,7 @@ showColumnTotals: true,
     >
       Situation Room
     </Link>
+    <CompanyDetails />
     <Link
       href="/admin/partners"
       className="inline-flex h-11 items-center justify-center rounded-xl border border-gray-300 bg-white px-5 text-sm font-semibold text-gray-900 shadow-sm hover:bg-gray-50"

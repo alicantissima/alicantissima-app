@@ -4,6 +4,7 @@
 
 
 import Link from "next/link";
+import CompanyDetails from "@/components/company-details";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import DeskQrScanner from "@/components/desk-qr-scanner";
@@ -827,6 +828,7 @@ const upcoming = sortDeskUpcoming(
       </section>
 
       <section className="mt-8 flex flex-col items-center justify-center gap-4">
+  <CompanyDetails />
   <div className="opacity-70">
     <EnablePushButton />
   </div>
